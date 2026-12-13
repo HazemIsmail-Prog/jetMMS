@@ -89,6 +89,7 @@ class PermissionSeeder extends Seeder
             ['name' => 'account_statement_report',      'section_name_ar' => 'الحسابات',        'section_name_en' => 'accounts',                    'desc_ar' => 'عرض تقرير كشف الحساب',                                                    'desc_en' => 'Accounts Menu'],
             ['name' => 'balance_sheet_report',          'section_name_ar' => 'الحسابات',        'section_name_en' => 'accounts',                    'desc_ar' => 'عرض الميزانية العمومية',                                                  'desc_en' => 'Accounts Menu'],
             ['name' => 'trial_balance_report',          'section_name_ar' => 'الحسابات',        'section_name_en' => 'accounts',                    'desc_ar' => 'عرض ميزان المراجعة',                                                  'desc_en' => 'Accounts Menu'],
+            ['name' => 'cash_disbursement_report',      'section_name_ar' => 'الحسابات',        'section_name_en' => 'accounts',                    'desc_ar' => 'عرض تقرير الصرف النقدي',                                              'desc_en' => 'Accounts Menu'],
             ['name' => 'profit_loss_report',            'section_name_ar' => 'الحسابات',        'section_name_en' => 'accounts',                    'desc_ar' => 'عرض تقرير الارباح والخسائر',                                                  'desc_en' => 'Accounts Menu'],
 
 

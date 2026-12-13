@@ -166,6 +166,9 @@
                     @can('trial_balance_report', App\Models\DummyModel::class)
                         <x-nested-sidebar-item route="trial_balance" :title="__('messages.trial_balance')" />
                     @endcan
+                    @can('cash_disbursement_report', App\Models\DummyModel::class)
+                        <x-nested-sidebar-item route="cash_disbursement" :title="__('messages.cash_disbursement')" />
+                    @endcan
                     @can('profit_loss_report', App\Models\DummyModel::class)
                         <x-nested-sidebar-item route="profit_loss" :title="__('messages.profit_loss')" />
                     @endcan

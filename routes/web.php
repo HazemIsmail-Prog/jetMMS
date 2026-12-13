@@ -4,6 +4,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LanguageController;
 use App\Livewire\AccountingReports\AccountStatement;
+use App\Livewire\AccountingReports\CashDisbursement;
 use App\Livewire\AccountingReports\CollectionStatement;
 use App\Livewire\AccountingReports\DailyReview;
 use App\Livewire\AccountingReports\PendingPayments;
@@ -357,6 +358,10 @@ Route::middleware([
             Route::get('accounts/reports/account_statement', AccountStatement::class)
                 ->name('account_statement')
                 ->can('account_statement_report', DummyModel::class);
+
+            Route::get('accounts/reports/cash_disbursement', CashDisbursement::class)
+                ->name('cash_disbursement')
+                ->can('cash_disbursement_report', DummyModel::class);
 
             Route::get('accounts/reports/balance_sheet', AccountStatement::class) // TODO:change class to its new page
                 ->name('balance_sheet')

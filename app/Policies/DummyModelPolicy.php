@@ -123,6 +123,7 @@ class DummyModelPolicy
             || $user->hasPermission('account_statement_report')
             || $user->hasPermission('balance_sheet_report')
             || $user->hasPermission('trial_balance_report')
+            || $user->hasPermission('cash_disbursement_report')
             || $user->hasPermission('profit_loss_report');
     }
     public function daily_review_report(User $user): bool
@@ -160,6 +161,10 @@ class DummyModelPolicy
     public function trial_balance_report(User $user): bool
     {
         return $user->hasPermission('trial_balance_report');
+    }
+    public function cash_disbursement_report(User $user): bool
+    {
+        return $user->hasPermission('cash_disbursement_report');
     }
     public function profit_loss_report(User $user): bool
     {
