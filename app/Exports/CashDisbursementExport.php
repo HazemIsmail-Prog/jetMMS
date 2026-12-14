@@ -44,7 +44,7 @@ class CashDisbursementExport implements FromView, WithTitle, ShouldAutoSize, Wit
             $sheet->setRightToLeft(true);
         }
 
-        $last_column = Coordinate::stringFromColumnIndex($this->data['banks']->count() + 2);
+        $last_column = Coordinate::stringFromColumnIndex($this->data['columns']->count() + 2);
         $sheet->setAutoFilter('A1:' . $last_column . '1');
 
         return [

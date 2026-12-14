@@ -46,16 +46,16 @@
             <x-thead>
                 <tr>
                     <x-borderd-th style="position:sticky;inset-inline-start:0;z-index:11;background-color:inherit;">{{ __('messages.account') }}</x-borderd-th>
-                    @foreach ($report['banks'] as $bank)
-                        <x-borderd-th class="!px-2 whitespace-nowrap">{{ $bank->name }}</x-borderd-th>
+                    @foreach ($report['columns'] as $column)
+                        <x-borderd-th class="!px-2 whitespace-nowrap">{{ $column->name }}</x-borderd-th>
                     @endforeach
                     <x-borderd-th class="!px-2">{{ __('messages.total') }}</x-borderd-th>
                 </tr>
                 <tr>
                     <x-borderd-th class="!px-2" style="position:sticky;inset-inline-start:0;z-index:11;background-color:inherit;">{{ __('messages.bank_credit_total') }}</x-borderd-th>
-                    @foreach ($report['banks'] as $bank)
-                        @php $bank_total = $report['bank_totals'][$bank->id] ?? 0; @endphp
-                        <x-borderd-th class="!px-2">{{ $bank_total > 0 ? number_format($bank_total, 3) : '-' }}</x-borderd-th>
+                    @foreach ($report['columns'] as $column)
+                        @php $header_total = $report['header_totals'][$column->id] ?? 0; @endphp
+                        <x-borderd-th class="!px-2">{{ $header_total > 0 ? number_format($header_total, 3) : '-' }}</x-borderd-th>
                     @endforeach
                     <x-borderd-th class="!px-2"></x-borderd-th>
                 </tr>
@@ -65,15 +65,15 @@
                 @forelse ($report['rows'] as $row)
                     <x-tr>
                         <x-borderd-td class="!px-2" style="position:sticky;inset-inline-start:0;z-index:10;background-color:inherit;">{{ $row->name }}</x-borderd-td>
-                        @foreach ($report['banks'] as $bank)
-                            @php $cell = $report['cells'][$row->id][$bank->id] ?? 0; @endphp
+                        @foreach ($report['columns'] as $column)
+                            @php $cell = $report['cells'][$row->id][$column->id] ?? 0; @endphp
                             <x-borderd-td class="!px-2 text-center">{{ $cell > 0 ? number_format($cell, 3) : '-' }}</x-borderd-td>
                         @endforeach
                         <x-borderd-td class="!px-2 text-center font-bold">{{ ($report['row_totals'][$row->id] ?? 0) > 0 ? number_format($report['row_totals'][$row->id], 3) : '-' }}</x-borderd-td>
                     </x-tr>
                 @empty
                     <x-tr>
-                        <x-borderd-td colspan="{{ $report['banks']->count() + 2 }}" class="text-center">{{ __('messages.no_data') ?? '-' }}</x-borderd-td>
+                        <x-borderd-td colspan="{{ $report['columns']->count() + 2 }}" class="text-center">{{ __('messages.no_data') ?? '-' }}</x-borderd-td>
                     </x-tr>
                 @endforelse
             </tbody>
@@ -81,21 +81,21 @@
             <tfoot class="text-xs text-gray-700 uppercase bg-gray-300 dark:bg-gray-700 dark:text-gray-400">
                 <tr>
                     <x-borderd-th class="!px-2" style="position:sticky;inset-inline-start:0;z-index:11;">{{ __('messages.total') }}</x-borderd-th>
-                    @foreach ($report['banks'] as $bank)
-                        @php $column_total = $report['column_totals'][$bank->id] ?? 0; @endphp
+                    @foreach ($report['columns'] as $column)
+                        @php $column_total = $report['column_totals'][$column->id] ?? 0; @endphp
                         <x-borderd-th class="!px-2">{{ $column_total > 0 ? number_format($column_total, 3) : '-' }}</x-borderd-th>
                     @endforeach
                     <x-borderd-th class="!px-2">{{ $report['grand_total'] > 0 ? number_format($report['grand_total'], 3) : '-' }}</x-borderd-th>
                 </tr>
                 <tr>
                     <x-borderd-th class="!px-2" style="position:sticky;inset-inline-start:0;z-index:11;">{{ __('messages.difference') }}</x-borderd-th>
-                    @foreach ($report['banks'] as $bank)
+                    @foreach ($report['columns'] as $column)
                         @php
-                            $difference = round(($report['bank_totals'][$bank->id] ?? 0) - ($report['column_totals'][$bank->id] ?? 0), 3);
+                            $difference = round(($report['header_totals'][$column->id] ?? 0) - ($report['column_totals'][$column->id] ?? 0), 3);
                         @endphp
                         <x-borderd-th class="!px-2 {{ $difference != 0 ? 'bg-red-200 dark:bg-red-900' : '' }}">{{ $difference != 0 ? number_format($difference, 3) : '-' }}</x-borderd-th>
                     @endforeach
-                    @php $grand_difference = round($report['bank_grand_total'] - $report['grand_total'], 3); @endphp
+                    @php $grand_difference = round($report['header_grand_total'] - $report['grand_total'], 3); @endphp
                     <x-borderd-th class="!px-2 {{ $grand_difference != 0 ? 'bg-red-200 dark:bg-red-900' : '' }}">{{ $grand_difference != 0 ? number_format($grand_difference, 3) : '-' }}</x-borderd-th>
                 </tr>
             </tfoot>
