@@ -85,25 +85,30 @@
                     $total_debit = $user['debit_total'];
                     $total_credit = $user['credit_total'];
                     $total_amount = round($total_debit-$total_credit,3);
+
+                    $amounts = [];
+                    $has_amount = false;
+                    foreach ($this->receivableAccounts as $account) {
+                        $amounts[$account->id] = round($user['debit_sum_of_account_'.$account->id] - $user['credit_sum_of_account_'.$account->id], 3);
+                        if ($amounts[$account->id] != 0) {
+                            $has_amount = true;
+                        }
+                    }
                 @endphp
 
-                {{-- @if ($total_amount != 0) --}}
+                @if ($has_amount)
                     <x-tr>
                         <x-td>{{ $user->name }}</x-td>
                         <x-td>{{ $user->title->name }}</x-td>
                         <x-td>{{ $user->department->name }}</x-td>
                         @foreach ($this->receivableAccounts as $account)
-                            @php
-                                $debit = $user['debit_sum_of_account_'.$account->id];
-                                $credit = $user['credit_sum_of_account_'.$account->id];
-                                $amount = round($debit-$credit,3);
-                            @endphp
+                            @php $amount = $amounts[$account->id]; @endphp
                             <x-td class="!w-1/12 {{ $amount < 0 ? 'text-red-500' : '' }}">{{ $amount == 0 ? '-' : number_format($amount,3) }}</x-td>
                         @endforeach
                         <x-td class="!w-1/12 {{ $total_amount < 0 ? 'text-red-500' : '' }}">{{ $total_amount == 0 ? '-' : number_format($total_amount,3) }}</x-td>
                     </x-tr>
-                {{-- @endif --}}
-                
+                @endif
+
             @endforeach
         </tbody>
 
