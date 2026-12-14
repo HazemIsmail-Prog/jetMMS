@@ -177,6 +177,14 @@
                 },
                 handleFileChange(event) {
                     this.form.file = event.target.files[0];
+                    if (this.form.file) {
+                        if (!this.form.description_ar?.trim()) {
+                            this.form.description_ar = this.form.file.name;
+                        }
+                        if (!this.form.description_en?.trim()) {
+                            this.form.description_en = this.form.file.name;
+                        }
+                    }
                 },
                 submitForm() {
                     this.submitting = true;

@@ -33,6 +33,19 @@ class AttachmentForm extends Component
         }
     }
 
+    public function updated($key, $val)
+    {
+        if ($key === 'form.file' && $this->form->file && method_exists($this->form->file, 'getClientOriginalName')) {
+            $file_name = $this->form->file->getClientOriginalName();
+            if (!trim($this->form->description_ar ?? '')) {
+                $this->form->description_ar = $file_name;
+            }
+            if (!trim($this->form->description_en ?? '')) {
+                $this->form->description_en = $file_name;
+            }
+        }
+    }
+
     public function save()
     {
         $this->form->updateOrCreate();

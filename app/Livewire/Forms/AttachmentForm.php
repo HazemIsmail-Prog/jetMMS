@@ -44,6 +44,16 @@ class AttachmentForm extends Form
     public function updateOrCreate()
     {
         $this->successUpload = true;
+        // Auto-fill empty descriptions with the uploaded file name
+        if ($this->file && method_exists($this->file, 'getClientOriginalName')) {
+            $file_name = $this->file->getClientOriginalName();
+            if (!trim($this->description_ar ?? '')) {
+                $this->description_ar = $file_name;
+            }
+            if (!trim($this->description_en ?? '')) {
+                $this->description_en = $file_name;
+            }
+        }
         $this->validate();
         $this->currentRecord = $this->attachable_type::find($this->attachable_id);
         if ($this->id) {
