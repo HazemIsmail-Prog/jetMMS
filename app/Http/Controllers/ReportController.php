@@ -339,108 +339,117 @@ class ReportController extends Controller
             ->select('id', 'department_id', 'name_ar', 'name_en', 'title_id')
             ->get();
 
-        // Get invoices in one query, join orders to get technician_id directly
-        $invoices = Invoice::query()
+        // Aggregate invoices per technician in SQL instead of loading every invoice/detail row
+        // (plotting all invoice ids into an IN() list exceeds MySQL's prepared-statement
+        // placeholder limit on long periods: SQLSTATE 1390 - too many placeholders)
+        $invoice_totals_by_technician = Invoice::query()
             ->select(
-                'invoices.id',
-                'invoices.created_at',
-                'invoices.delivery',
-                'invoices.discount',
-                'orders.technician_id'
+                'orders.technician_id',
+                DB::raw('COALESCE(SUM(invoices.delivery), 0) as delivery_total'),
+                DB::raw('COALESCE(SUM(invoices.discount), 0) as discount_total')
             )
             ->join('orders', 'orders.id', '=', 'invoices.order_id')
             ->whereDate('invoices.created_at', '>=', $request->start_date)
             ->whereDate('invoices.created_at', '<=', $request->end_date)
             ->whereNull('invoices.deleted_at')
-            ->get();
+            ->groupBy('orders.technician_id')
+            ->get()
+            ->keyBy('technician_id');
 
-        $invoiceIds = $invoices->pluck('id');
-
-        // Get invoice_details and invoice_part_details in one query each, grouped
-        $invoice_details = DB::table('invoice_details')
-            ->select(
-                'invoice_id',
-                DB::raw('SUM(quantity * price) as total_amount')
-            )
-            ->whereIn('invoice_id', $invoiceIds)
+        $invoice_details_by_technician = DB::table('invoice_details')
+            ->join('invoices', 'invoices.id', '=', 'invoice_details.invoice_id')
+            ->join('orders', 'orders.id', '=', 'invoices.order_id')
+            ->whereDate('invoices.created_at', '>=', $request->start_date)
+            ->whereDate('invoices.created_at', '<=', $request->end_date)
+            ->whereNull('invoices.deleted_at')
             ->whereNull('invoice_details.deleted_at')
-            ->groupBy('invoice_id')
-            ->get();
-
-        $invoice_part_details = DB::table('invoice_part_details')
             ->select(
-                'invoice_id',
-                DB::raw('SUM(quantity * price) as total_amount')
+                'orders.technician_id',
+                DB::raw('SUM(invoice_details.quantity * invoice_details.price) as total_amount')
             )
-            ->whereIn('invoice_id', $invoiceIds)
-            ->groupBy('invoice_id')
-            ->get();
+            ->groupBy('orders.technician_id')
+            ->get()
+            ->keyBy('technician_id');
 
-        // Get voucher_details with join, only for relevant date range
-        $voucher_details = DB::table('voucher_details')
+        $invoice_part_details_by_technician = DB::table('invoice_part_details')
+            ->join('invoices', 'invoices.id', '=', 'invoice_part_details.invoice_id')
+            ->join('orders', 'orders.id', '=', 'invoices.order_id')
+            ->whereDate('invoices.created_at', '>=', $request->start_date)
+            ->whereDate('invoices.created_at', '<=', $request->end_date)
+            ->whereNull('invoices.deleted_at')
             ->select(
-                'vouchers.id',
-                'account_id',
-                'cost_center_id',
-                'user_id',
-                'debit',
-                'credit'
+                'orders.technician_id',
+                DB::raw('SUM(invoice_part_details.quantity * invoice_part_details.price) as total_amount')
+            )
+            ->groupBy('orders.technician_id')
+            ->get()
+            ->keyBy('technician_id');
+
+        // Aggregate voucher details per user / cost center / account in SQL; only the
+        // groupings actually used below (cost centers 1-3, department accounts) are loaded
+        $department_account_ids = $departments->pluck('income_account_id')
+            ->merge($departments->pluck('cost_account_id'))
+            ->merge($departments->pluck('internal_parts_account_id'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $voucher_sums_by_user = DB::table('voucher_details')
+            ->select(
+                'voucher_details.user_id',
+                'voucher_details.cost_center_id',
+                'voucher_details.account_id',
+                DB::raw('SUM(voucher_details.debit) as debit_total'),
+                DB::raw('SUM(voucher_details.credit) as credit_total')
             )
             ->join('vouchers', 'voucher_details.voucher_id', '=', 'vouchers.id')
             ->whereBetween('vouchers.date', [$request->start_date, $request->end_date])
             ->whereNull('voucher_details.deleted_at')
-            ->get();
+            ->whereIn('voucher_details.user_id', $technicians->pluck('id'))
+            ->where(function ($q) use ($department_account_ids) {
+                $q->whereIn('voucher_details.cost_center_id', [1, 2, 3]);
 
+                if ($department_account_ids->isNotEmpty()) {
+                    $q->orWhereIn('voucher_details.account_id', $department_account_ids);
+                }
+            })
+            ->groupBy('voucher_details.user_id', 'voucher_details.cost_center_id', 'voucher_details.account_id')
+            ->get()
+            ->groupBy('user_id');
 
+        $departments_by_id = $departments->keyBy('id');
+        $titles_by_id = $titles->keyBy('id');
 
-        $technicians_data = $technicians->map(function ($technician) use ($titles, $departments,$invoices,$voucher_details,$invoice_details,$invoice_part_details ) {
+        $technicians_data = $technicians->map(function ($technician) use ($departments_by_id, $titles_by_id, $invoice_totals_by_technician, $invoice_details_by_technician, $invoice_part_details_by_technician, $voucher_sums_by_user) {
 
-            $technician_department = $departments->where('id', $technician->department_id)->first();
-            $technician_title = $titles->where('id', $technician->title_id)->first();
+            $technician_department = $departments_by_id->get($technician->department_id);
+            $technician_title = $titles_by_id->get($technician->title_id);
 
-            $technician_invoices = $invoices->where('technician_id', $technician->id)->pluck('id');
-            $technician_invoice_delivery = $invoices->where('technician_id', $technician->id)->sum('delivery');
-            $technician_invoice_discount = $invoices->where('technician_id', $technician->id)->sum('discount');
+            $invoice_totals = $invoice_totals_by_technician->get($technician->id);
+            $technician_invoice_delivery = $invoice_totals ? $invoice_totals->delivery_total : 0;
+            $technician_invoice_discount = $invoice_totals ? $invoice_totals->discount_total : 0;
 
-            $technician_invoice_details = $invoice_details->whereIn('invoice_id', $technician_invoices)->sum('total_amount');
-            $technician_invoice_part_details = $invoice_part_details->whereIn('invoice_id', $technician_invoices)->sum('total_amount');
+            $technician_invoice_details = $invoice_details_by_technician->get($technician->id)?->total_amount ?? 0;
+            $technician_invoice_part_details = $invoice_part_details_by_technician->get($technician->id)?->total_amount ?? 0;
             $technician_invoices_total = $technician_invoice_details + $technician_invoice_part_details + $technician_invoice_delivery - $technician_invoice_discount;
 
             $income_account_id = $technician_department->income_account_id;
             $cost_account_id = $technician_department->cost_account_id;
             $internal_parts_account_id = $technician_department->internal_parts_account_id;
 
-            $technician_voucher_details = $voucher_details->where('user_id', $technician->id);
+            $technician_voucher_details = $voucher_sums_by_user->get($technician->id) ?? collect();
 
-            $technician_services_voucher_details_total_debit = $technician_voucher_details->where('cost_center_id', 1)->sum('debit');
-            $technician_services_voucher_details_total_credit = $technician_voucher_details->where('cost_center_id', 1)->sum('credit');
-            $technician_services_voucher_details_total = $technician_services_voucher_details_total_debit - $technician_services_voucher_details_total_credit;
+            $sum_by_cost_center = fn ($cost_center_id) => $technician_voucher_details->where('cost_center_id', $cost_center_id)->sum('debit_total') - $technician_voucher_details->where('cost_center_id', $cost_center_id)->sum('credit_total');
+            $sum_by_account = fn ($account_id) => $account_id ? ($technician_voucher_details->where('account_id', $account_id)->sum('debit_total') - $technician_voucher_details->where('account_id', $account_id)->sum('credit_total')) : 0;
 
-            $technician_parts_voucher_details_total_debit = $technician_voucher_details->where('cost_center_id', 2)->sum('debit');
-            $technician_parts_voucher_details_total_credit = $technician_voucher_details->where('cost_center_id', 2)->sum('credit');
-            $technician_parts_voucher_details_total = $technician_parts_voucher_details_total_debit - $technician_parts_voucher_details_total_credit;
-
-            $technician_delivery_voucher_details_total_debit = $technician_voucher_details->where('cost_center_id', 3)->sum('debit');
-            $technician_delivery_voucher_details_total_credit = $technician_voucher_details->where('cost_center_id', 3)->sum('credit');
-            $technician_delivery_voucher_details_total = $technician_delivery_voucher_details_total_debit - $technician_delivery_voucher_details_total_credit;
-
-
-            $technician_income_voucher_details_total_debit = $technician_voucher_details->where('account_id', $income_account_id)->sum('debit');
-            $technician_income_voucher_details_total_credit = $technician_voucher_details->where('account_id', $income_account_id)->sum('credit');
-            $technician_income_voucher_details_total = $technician_income_voucher_details_total_debit - $technician_income_voucher_details_total_credit;
-
-            $technician_cost_voucher_details_total_debit = $technician_voucher_details->where('account_id', $cost_account_id)->sum('debit');
-            $technician_cost_voucher_details_total_credit = $technician_voucher_details->where('account_id', $cost_account_id)->sum('credit');
-            $technician_cost_voucher_details_total = $technician_cost_voucher_details_total_debit - $technician_cost_voucher_details_total_credit;
-
-            $technician_internal_parts_voucher_details_total_debit = $technician_voucher_details->where('account_id', $internal_parts_account_id)->sum('debit');
-            $technician_internal_parts_voucher_details_total_credit = $technician_voucher_details->where('account_id', $internal_parts_account_id)->sum('credit');
-            $technician_internal_parts_voucher_details_total = $technician_internal_parts_voucher_details_total_debit - $technician_internal_parts_voucher_details_total_credit;
-
-
+            $technician_services_voucher_details_total = $sum_by_cost_center(1);
+            $technician_parts_voucher_details_total = $sum_by_cost_center(2);
+            $technician_delivery_voucher_details_total = $sum_by_cost_center(3);
+            $technician_income_voucher_details_total = $sum_by_account($income_account_id);
+            $technician_cost_voucher_details_total = $sum_by_account($cost_account_id);
+            $technician_internal_parts_voucher_details_total = $sum_by_account($internal_parts_account_id);
 
             $technician_visible = $technician_invoices_total + $technician_services_voucher_details_total + $technician_parts_voucher_details_total + $technician_delivery_voucher_details_total + $technician_income_voucher_details_total + $technician_cost_voucher_details_total + $technician_internal_parts_voucher_details_total !== 0;
-
 
             return [
                 'title_id' => $technician->title_id,
@@ -459,6 +468,7 @@ class ReportController extends Controller
             ];
 
         });
+
 
         $data = [
             'technicians_data' => $technicians_data,
